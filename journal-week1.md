@@ -2430,3 +2430,135 @@ A running server keeps the old file in memory. Edit, save, stop (Ctrl+C), start 
 ## Next
 
 **Step 31:** a sign-up and sign-in screen in the app (`index.html`, `style.css`, `script.js`) that talks to this server. It needs one small server setting first (CORS) so the browser is allowed to call the server.
+
+
+
+
+
+
+
+# Journal: Saturday 12 December 2026
+
+**Project:** Duesly (the app was called Hostel Split before)
+**Topic:** Steps 31 to 33j: sign-in screens, password reset, hostels in the database, soft delete and recovery
+**Covers:** everything since my last journal (Friday 23 October 2026)
+
+---
+
+## What I built
+
+At my last journal, accounts only worked from the terminal. Now a person can sign up and sign in from the app, reset a password, set up a hostel that is saved in PostgreSQL, delete it, recover it, or erase it and start again.
+
+### Step 31: sign-in in the app
+
+| Step | What I did | Proof it worked |
+|---|---|---|
+| 31 | Allowed the page to call the server (CORS), wrote `auth.js` and `auth-screen.js`, connected the sign-up and sign-in forms | Signed up and signed in from the browser |
+| 31e | Stay signed in after a reload (`checkSession`) | Reload kept me signed in |
+| 31 | Added the avatar menu with name, email and Log out | Log out returned to the sign-in form |
+
+### Step 32: forgot and reset password
+
+| Step | What I did | Proof it worked |
+|---|---|---|
+| 32 | Added the `password_resets` table (migration 002) | Migration applied |
+| 32 | Added `/auth/forgot-password` and `/auth/reset-password` | Reset link printed in the server terminal |
+| 32 | Made the link expire after 5 minutes | Built into the reset route |
+| 32 | Added password rules and a hint on sign-up | 8 to 64 characters, a letter, a number, not very common |
+
+### Step 33: hostels
+
+| Step | What I did | Proof it worked |
+|---|---|---|
+| 33a | `hostels` table (migration 003), one hostel per account | Table in pgAdmin |
+| 33b | `GET /hostel` and `POST /hostel` | Hostel created and read back |
+| 33c | Welcome form saves to the server, header shows the hostel name | Name and avatar stayed after refresh |
+| 33d | `PUT /hostel` to update | Changes saved |
+| 33e | The Edit screen saves through the server | Edit kept after reload |
+| 33f | `deleted_at` column (migration 004) | Column in pgAdmin |
+| 33g | `DELETE /hostel` marks the row instead of removing it | 30 day message returned |
+| 33h | `GET /hostel` reports a deleted hostel and its erase date | `deleted_hostel` in the answer |
+| 33i | `POST /hostel/restore` | Hostel came back |
+| 33j-1 | `deleteHostel` and `restoreHostel` in `auth.js` | Tested |
+| 33j-2 | Delete button calls the server, bills are kept | Retest passed |
+| 33j-3 and 4 | Recovery screen, shown automatically with name and date | "Welcome back" appeared |
+| 33j-5 | Recover button works | `deleted_at` empty in pgAdmin |
+| 33j-6a | `DELETE /hostel/permanent`, only for deleted hostels | Refused an active hostel, erased a deleted one |
+| 33j-6b | Confirmation screen with the hostel name and Cancel | Showed "camp nou" |
+| 33j-6c | Button unlocks only when the typed name matches | Faded on "camp no", solid on "camp nou" |
+| 33j-6d | Button erases and goes to Welcome | Row gone in pgAdmin |
+| 33j-6e | `POST /hostel` clears my expired row first | Third Camp gone, Fourth Camp created |
+
+---
+
+## Short Q&A (things I now understand)
+
+**What is CORS?**
+The page (port 5500) and the server (port 3000) count as different origins. The browser blocks the call unless the server says that page is allowed.
+
+**How do I stay signed in after a reload?**
+The token is kept in `localStorage` as `duesly_token`. On load, the app asks `/auth/me` whether it is still good.
+
+**Why does forgot password say the same thing for any email?**
+So nobody can find out which emails have accounts.
+
+**What is a soft delete?**
+The row stays, and `deleted_at` records when it was deleted. That is what makes recovery possible.
+
+**What does `response.ok` do?**
+It tells me if the server answered with success. If not, I throw an error with the server's message and show it.
+
+**Why `await`?**
+It waits for the server or database to answer before the next line runs.
+
+**What is `rowCount`?**
+The number of rows a query changed. Zero on a delete means nothing matched.
+
+**Why does `hidden` matter?**
+Setting `element.hidden` to `true` or `false` swaps what is on the screen without loading a new page.
+
+**Why `location.reload()` after erasing?**
+The page asks the server again, finds no hostel and shows Welcome.
+
+---
+
+## Mistakes I made and fixed
+
+1. **Line written backwards.** `recoverName.textContent = freshName.textContent` wiped the real name. The left side receives, the right side gives.
+2. **Same button listened to twice.** I had an extra listener on `freshStartButton`, and the erase logic was on the wrong button.
+3. **Calling an element like a function.** I wrote `recoverName()` where I needed `eraseHostel()`.
+4. **`$toke` instead of `$token`.** The server said "Please sign in first".
+5. **Stray `require("body-parser")` in `auth.js`.** `require` is for Node, not the browser. It showed up as "Cannot access 'API_URL' before initialization".
+6. **`req.owner.id` does not exist.** The user id had to come from what `requireLogin` sets. The terminal gave me the line number.
+7. **Wrong key and spelling.** I sent the success text under `error`, and typed "Yor".
+8. **"Cannot GET /" was not a bug.** Port 3000 is the server. The app is on port 5500.
+
+---
+
+## Things I learned to do
+
+- Restart the server after every change to `index.js`.
+- `Get-Process node | Stop-Process -Force` stops old servers.
+- Test protected routes with `$headers = @{ Authorization = "Bearer $token" }` and `Invoke-RestMethod`.
+- Test expiry without waiting 30 days, by moving `deleted_at` back with an `UPDATE` in pgAdmin.
+- Read the line number in a server error before guessing.
+
+---
+
+## Commit messages for today's steps
+
+1. Add route to permanently erase a soft-deleted hostel
+2. Add typed-name confirmation screen for starting a new hostel
+3. Enable erase button only when the hostel name matches
+4. Erase old hostel from the recovery screen and start a new one
+5. Clear expired deleted hostel before creating a new one
+
+---
+
+## Next
+
+1. Edit screen wording (no "Set up your hostel") and prefill "Your name".
+2. Move roommates, bills and payments from `localStorage` to PostgreSQL.
+3. Menu items: Edit hostel, Download backup, Delete hostel.
+4. Real emails, starting with password reset.
+5. The roommate side, then a full restyle from scratch.
