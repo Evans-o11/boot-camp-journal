@@ -2562,3 +2562,62 @@ The page asks the server again, finds no hostel and shows Welcome.
 3. Menu items: Edit hostel, Download backup, Delete hostel.
 4. Real emails, starting with password reset.
 5. The roommate side, then a full restyle from scratch.
+
+
+
+
+
+
+## 14 December 2026: Duesly, moving roommates from the browser to the database
+
+*Covers steps 33k to 34c (12 to 14 December).*
+
+### Where I started
+My roommates were saved in `localStorage`. That is storage inside one browser, so every account on the same Chrome saw the same people, another device saw nothing, and clearing browser data would delete them. My goal was to keep them in PostgreSQL, tied to the right hostel.
+
+### What I built, in order
+
+**Small fixes first (33k, 33l)**
+- The Edit screen got its own wording instead of the first-time set-up message.
+- The "Your name" box is now filled in from my account name.
+
+**The table (34a)**
+- I wrote the migration `005_create_roommates.sql` to create the `roommates` table.
+
+**The server routes (34b)**
+
+| Request | What it does |
+|---|---|
+| `POST /roommates` | Adds a roommate (409 if the phone number is already used) |
+| `GET /roommates` | Lists the roommates of my hostel only |
+| `PATCH /roommates/:id/joined` | Marks one as joined (404 for an unknown id) |
+| `DELETE /roommates/:id` | Removes one |
+
+**The front end (34c)**
+1. In `auth.js` I added `fetchRoommates`, `saveRoommate`, `joinRoommate` and `deleteRoommate`.
+2. `loadRoommates` in `script.js` gets the list from the server and redraws the screen.
+3. The Add form now saves to the server.
+4. "Mark as joined" now saves to the server.
+5. I added a Remove button that asks me to confirm first.
+
+### The pattern I kept using
+Send the change to the server, load the list again, then show a toast. If anything fails, show the error and `return`. The server holds the true list, and the screen only displays it.
+
+### Problems I hit and how they were solved
+- **James showed as Invited although he had joined.** The server sent `joined: true`, but my screen checked for `status`. I opened the data in the Console to see the real field names, then used `map` and the spread `...` to add `status` and `createdAt` as the data arrived. The rest of my code did not have to change.
+- **The app said "Roommate added" but nobody appeared.** A success message does not prove the data was saved. I fixed the submit handler and checked again after a refresh.
+- **Missing `return` in `markJoined`.** Without it, a failed request would still continue to the success toast.
+- **Remove toast had no name.** The person is gone from the list after reloading, so I find them *before* deleting.
+
+### How I proved it works
+- Refreshed after each change to see that it stayed.
+- Stopped the server and tried to add and join: I got "Failed to fetch" and nothing changed.
+- Added a test person and removed them.
+
+### What I understand better now
+- `await` only works inside an `async` function.
+- `try` and `catch` decide what happens when the server cannot be reached.
+- Changing where data lives does not mean rewriting the screen. `renderRoommates` kept doing its job.
+
+### Next
+Move bills to PostgreSQL. I can already split a bill between everyone or chosen people, equally. Custom amounts are for later, so each person's share should be saved on its own.
